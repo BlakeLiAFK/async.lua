@@ -7,33 +7,48 @@ local DEFAULT_MAX_PARALLEL_NUM = 5
 
 -- @luadoc 瀑布流执行
 -- @params tasks    array    函数数组
--- @params resultCb functino 最终回调
+-- @params resultCb function 最终回调
 function async.waterfall(tasks, resultCb)
+    -- 参数验证
+    if type(tasks) ~= 'table' then
+        error("async.waterfall: tasks must be a table")
+    end
+
     local nextArg = {}
     local next
-    local error
+    local err_state = nil
+    local callback_invoked = false
     resultCb = resultCb or function () end
 
     next = function()
+        if callback_invoked then
+            return
+        end
+
         if #tasks == 0 then
-            if resultCb then
-                resultCb(error, unpack(nextArg))
-            end
-            resultCb = nil
+            callback_invoked = true
+            resultCb(err_state, unpack(nextArg))
             return
         end
-        if error then
-            tasks = {} -- 清空序列
-            resultCb(error, unpack(nextArg))
+
+        if err_state then
+            callback_invoked = true
+            resultCb(err_state, unpack(nextArg))
             return
         end
-        local err = nil
+
         local v = table.remove(tasks, 1)
+        if type(v) ~= 'function' then
+            callback_invoked = true
+            resultCb("async.waterfall: task must be a function")
+            return
+        end
+
         v(function(err, ...)
             local arg = {...}
             nextArg = arg
             if err then
-                error = err
+                err_state = err
             end
             next()
         end, unpack(nextArg))
@@ -44,10 +59,18 @@ end
 -- @luadoc 并行执行
 -- @params num      number|nil 并行调用数量 默认5
 -- @params tasks    array      函数数组
--- @params resultCb functino   最终回调
+-- @params resultCb function   最终回调
 function async.parallel(MAX_PARALLEL_NUM, tasks, resultCb)
     if type(MAX_PARALLEL_NUM) ~= 'number' then
-        async.parallel(DEFAULT_MAX_PARALLEL_NUM, MAX_PARALLEL_NUM, tasks)
+        return async.parallel(DEFAULT_MAX_PARALLEL_NUM, MAX_PARALLEL_NUM, tasks)
+    end
+
+    -- 参数验证
+    if type(tasks) ~= 'table' then
+        error("async.parallel: tasks must be a table")
+    end
+    if #tasks == 0 then
+        if resultCb then resultCb(nil, {}) end
         return
     end
     local count = 0
@@ -92,7 +115,7 @@ function async.parallel(MAX_PARALLEL_NUM, tasks, resultCb)
         local fns = {}
         local function makeFunc(smallTasks)
             return function (next)
-                async.parallel(smallTasks, next)
+                async.parallel(MAX_PARALLEL_NUM, smallTasks, next)
             end
         end
         for _, value in ipairs(groupTasks) do

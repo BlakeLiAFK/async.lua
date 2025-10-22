@@ -1,45 +1,87 @@
 local async = require('async')
 
----- async call ----
-function step1(a, b, c, next)
-    print('step1', a, b, c)
-    -- you may call the in some callback
-    async.next(next)
-end
-
-local function step2(a, b, c, next)
-    print('step2', a, b, c)
-    async.next(next)
-end
-
-local function step3(a, b, c, next)
-    print('step3', a, b, c)
-    async.next(next)
-end
-
-async.call(
-    {step1, 1, 2, 3},
-    {step2, 4, 5, 6},
-    {step3, 7, 8, 9})
-
----- water fall ----
+---- waterfall 测试 ----
+print('=== Waterfall Test ===')
 async.waterfall({
     function (callback)
+        print('step 1: initial values')
         callback(nil, 1, 2)
     end,
     function (callback, a, b)
-        print(a, b)
-        callback(nil, 3)
+        print('step 2: a=' .. a .. ', b=' .. b)
+        callback(nil, a + b)
     end,
-    function(callback, a)
-        print(a)
-        callback(nil, 4)
+    function(callback, sum)
+        print('step 3: sum=' .. sum)
+        callback(nil, sum * 2)
     end
-    }, 
-    function (err, result)
-        if err then
-            print('error:', err)
-        else
-            print(result)
+},
+function (err, result)
+    if err then
+        print('waterfall error:', err)
+    else
+        print('waterfall result:', result)
+    end
+end)
+
+---- parallel 测试 ----
+print('\n=== Parallel Test (default max) ===')
+async.parallel({
+    function (callback)
+        print('parallel task 1 started')
+        callback(nil, 'result1')
+    end,
+    function (callback)
+        print('parallel task 2 started')
+        callback(nil, 'result2')
+    end,
+    function (callback)
+        print('parallel task 3 started')
+        callback(nil, 'result3')
+    end
+},
+function (err, results)
+    if err then
+        print('parallel error:', err)
+    else
+        print('parallel completed')
+        for i, result in ipairs(results) do
+            print('  task ' .. i .. ':', result[1])
         end
+    end
+end)
+
+---- parallel 测试（指定最大并行数）----
+print('\n=== Parallel Test (max=2) ===')
+async.parallel(2, {
+    function (callback)
+        print('limited parallel task 1 started')
+        callback(nil, 'A')
+    end,
+    function (callback)
+        print('limited parallel task 2 started')
+        callback(nil, 'B')
+    end,
+    function (callback)
+        print('limited parallel task 3 started')
+        callback(nil, 'C')
+    end,
+    function (callback)
+        print('limited parallel task 4 started')
+        callback(nil, 'D')
+    end,
+    function (callback)
+        print('limited parallel task 5 started')
+        callback(nil, 'E')
+    end
+},
+function (err, results)
+    if err then
+        print('limited parallel error:', err)
+    else
+        print('limited parallel completed')
+        for i, result in ipairs(results) do
+            print('  task ' .. i .. ':', result[1])
+        end
+    end
 end)
